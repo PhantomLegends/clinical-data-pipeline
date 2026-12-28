@@ -42,6 +42,25 @@ class PipelineTests(unittest.TestCase):
                 w.writerow(fields.split())
                 w.writerows(self.rows[name])
 
+    def test_same_offset_all_files(self):
+        from datetime import date
+        build(self.folder, self.db)
+        with closing(sqlite3.connect(self.db)) as db:
+            records = db.execute("""
+                SELECT p.birth_day, c.day, m.day, o.day, m.age
+                FROM patients p JOIN conditions c USING(pid)
+                JOIN medications m USING(pid) JOIN observations o USING(pid)
+                WHERE o.value=9 AND o.day=m.day
+            """).fetchall()
+        self.assertEqual(len(records), 12)
+        for birth, dx, rx, lab, age in records:
+            source_birth = "2000-02-02" if age == 17 else "2000-02-01"
+            days = [source_birth, "2021-01-01", "2018-02-01", "2018-02-01"]
+            offsets = {(date.fromisoformat(out) - date.fromisoformat(raw)).days
+                       for raw, out in zip(days, [birth, dx, rx, lab])}
+            self.assertEqual(len(offsets), 1)
+            self.assertNotIn(0, offsets)
+
     def test_rejections(self):
         obs = self.rows["observations"]
         obs.append(obs[0])
@@ -113,7 +132,7 @@ class PipelineTests(unittest.TestCase):
     def test_http(self):
         build(self.folder, self.db)
         real_count = api.count
-        with patch.object(api, "count", lambda q: real_count(q, self.db)), api.HTTPServer(
+        with patch.object(api, "DB", self.db), patch.object(api, "count", lambda q: real_count(q, self.db)), api.HTTPServer(
                 ("127.0.0.1", 0), api.Handler) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()

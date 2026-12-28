@@ -1,14 +1,14 @@
 WITH first_use AS (
     SELECT pid, MIN(day) AS first_day
     FROM medications
-    WHERE drug = 'metformin'
+    WHERE instr('+' || drug || '+', '+metformin+') > 0
     GROUP BY pid
 )
 SELECT COUNT(*)
 FROM first_use AS f
 WHERE EXISTS (
     SELECT 1 FROM medications m
-    WHERE m.pid = f.pid AND m.drug = 'metformin'
+    WHERE m.pid = f.pid AND instr('+' || m.drug || '+', '+metformin+') > 0
       AND m.day = f.first_day AND m.age >= 18
 )
 AND EXISTS (

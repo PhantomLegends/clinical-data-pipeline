@@ -1,4 +1,5 @@
 """Build the restricted SQLite store using only the Python standard library."""
+import argparse
 import csv
 import hashlib
 import hmac
@@ -33,7 +34,7 @@ FIELDS = {
     "observations": "PATIENT ENCOUNTER DATE CODE TYPE VALUE UNITS",
 }
 SCHEMA = """
-CREATE TABLE patients(pid TEXT PRIMARY KEY);
+CREATE TABLE patients(pid TEXT PRIMARY KEY, birth_day TEXT, death_day TEXT);
 CREATE TABLE conditions(pid TEXT REFERENCES patients, encounter TEXT, day TEXT, stop TEXT, code TEXT, age INTEGER);
 CREATE TABLE medications(pid TEXT REFERENCES patients, encounter TEXT, day TEXT, stop TEXT,
                          code TEXT, drug TEXT, age INTEGER);
@@ -115,8 +116,12 @@ def populate(db, folder, key):
                 raise Reject("duplicate_patient" if born == people[raw][1] else "conflicting_birth")
             pid = token("patient", raw)
             shift = timedelta(days=366 + int(token("shift", raw), 16) % 7300)
+            death = calendar(r["DEATHDATE"]) if r.get("DEATHDATE") else None
+            if death and death < born:
+                raise Reject("death_before_birth")
+            dates = (born + shift).isoformat(), (death + shift).isoformat() if death else None
             people[raw] = pid, born, shift
-            return (pid,)
+            return (pid, *dates)
         if raw not in people:
             raise Reject("unknown_patient")
         pid, born, shift = people[raw]
@@ -177,8 +182,8 @@ def populate(db, folder, key):
                 db.execute(insert, values)
                 counts["accepted"] += 1
                 counts["pseudonymized"] += 1
+                counts["dates_shifted"] += 1
                 if source != "patients":
-                    counts["dates_shifted"] += 1
                     if any("T" in r.get(k, "") for k in ("START", "STOP", "DATE")):
                         counts["timestamp_to_day"] += 1
                 if source == "medications":
@@ -216,10 +221,18 @@ def build(folder=RAW, target=DB):
     return report
 
 
+def input_folder():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", type=Path, default=RAW, help="Directory containing the four source CSVs")
+    return parser.parse_args().data_dir.resolve()
+
+
 if __name__ == "__main__":
     try:
-        result = build()
+        result = build(input_folder())
     except (OSError, csv.Error, ValueError, sqlite3.Error, RuntimeError):
         raise SystemExit("Build failed. Check CSV schema, encoding, key and storage. Previous database preserved.")
     (ROOT / "quality.json").write_text(json.dumps(result, indent=2, sort_keys=True))
+    from api import count
     print("Build complete. See quality.json")
+    print("Research result", json.dumps(count({"research": True})))

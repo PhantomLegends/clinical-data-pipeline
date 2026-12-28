@@ -8,3 +8,5 @@ __pycache__/
 .env*
 fixture-*/
 *.bundle
+*.[cC][mM][dD]
+Dumroo-Hackathon-3-Clinical-Data-Platform.pdf

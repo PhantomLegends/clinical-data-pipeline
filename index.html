@@ -1,16 +1,33 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cohort | Patient counts</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f7f6;color:#132f38;font:16px/1.5 system-ui,sans-serif}header{background:white;border-bottom:1px solid #dbe5e3}nav,main{margin:auto;width:min(920px,92%)}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}nav{height:74px}b{font-size:23px;letter-spacing:-1px}b span{background:#066c60;color:white;border-radius:10px;padding:0 8px;margin-right:9px}small,p{color:#526970}small{font-size:14px}main{padding:48px 0}h1{font:normal clamp(32px,5vw,48px)/1.1 Georgia,serif;letter-spacing:-1px;margin:0}p{margin:10px 0 24px}form,article,details{background:white;border:1px solid #d6e2df;border-radius:16px;padding:20px;margin-bottom:24px}form{box-shadow:0 6px 22px #2346390a}textarea,input,button{font:inherit;color:inherit}textarea{resize:vertical;width:100%;min-height:92px;font-size:20px;border:0;padding:6px}textarea:focus{outline:none}form:focus-within{border-color:#04796a;box-shadow:0 0 0 3px #04796a18}button,summary{cursor:pointer}button{border:0;border-radius:9px;background:#066c60;color:white;padding:11px 20px;font-weight:600}button:hover{filter:brightness(.91)}button:disabled{opacity:.6}h2,summary{font-size:17px;font-weight:650}#examples{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:12px;margin-bottom:26px}#examples button,#terms button{background:white;border:1px solid #d6e2df;text-align:left;color:#183d41;font-weight:450;padding:16px}#examples button:before{content:'↗';display:block;color:#087a69;font-size:20px;margin-bottom:8px}article{background:#e1f3eb;border-color:#b6ddcb}article.warn{background:#fff4e0;border-color:#e9d9b5}strong{font-size:27px}ul{padding-left:22px;margin-bottom:0}input{width:100%;padding:12px;border:1px solid #acbeba;border-radius:8px;margin:14px 0}#terms{max-height:240px;overflow:auto}#terms button{display:block;width:100%;padding:9px;border:0;border-bottom:1px solid #edf1ef}footer{font-size:14px;color:#526970}@media(max-width:520px){main{padding:30px 0}.row{flex-wrap:wrap}form button{width:100%}nav small{font-size:12px}}
+#sound{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 18px}
+#sound select,#sound button,#replay{font:inherit;border:1px solid #bdd4cd;background:white;color:#07594f;border-radius:9px;padding:7px 12px;max-width:100%}
+#sound select{max-width:220px}#sound label{font-weight:600}#replay{margin-left:14px}#sound small{flex:1;min-width:165px}
+#answer{font-size:18px;line-height:1.6;color:#123b37;margin:15px 0}
+#meaning{margin:14px 0 0;color:#335852;border-top:1px solid #b2d6cb;padding-top:12px}
+article li{margin-bottom:6px}article h2{margin-bottom:4px}
+#detail{width:auto;margin:0 5px 0 0;accent-color:#066c60}
+#sharing{display:block;margin:-6px 0 16px;font-size:14px}
+#playback{width:100%;margin-top:14px}
+#stale{background:#fff4e0;padding:12px;color:#633c00}
 </style>
 <header><nav><b><span>+</span>Cohort</b><small>Local workspace · Synthetic data</small></nav></header>
 <main>
 <h1>How many patients…?</h1>
 <p>Ask about diagnoses, prescriptions or test results. Each patient counts once.</p>
+<section id="sound" aria-label="Spoken answers">
+<button type="button" id="mute" aria-pressed="false">Mute</button>
+<label for="voice">Voice</label><select id="voice" disabled><option>Loading voices?</option></select>
+<button type="button" hidden id="retry">Retry voices</button><small id="audioStatus" role="status">Full explanation selected.</small>
+</section>
+<label id="sharing"><input id="detail" type="checkbox" checked autocomplete="off">Read the full explanation aloud with ElevenLabs. Uncheck for the count only.</label>
+<p id="stale" role="alert" hidden>This tab is using an older research server. <a href="http://127.0.0.1:8765/">Open the updated app</a> or run python main.py.</p>
 <form><textarea aria-label="Research question" maxlength="600" required placeholder="How many patients with hypertension have been prescribed lisinopril?"></textarea>
 <div class="row"><small>Counts below 10 are hidden.</small><button id="ask">Count patients →</button></div></form>
-<article hidden aria-live="polite"><strong></strong><ul></ul></article>
+<article hidden aria-live="polite"><strong></strong><button type="button" hidden id="replay">Play answer</button><audio id="playback" controls hidden aria-label="Spoken answer"></audio><p id="answer" hidden></p><h2 id="method" hidden>How the count was calculated</h2><ul></ul><p id="meaning" hidden></p></article>
 <h2>Try a question</h2><div id="examples"></div>
 <details><summary>Find a diagnosis, medication or test</summary>
 <input type="search" aria-label="Search available terms" placeholder="Search terms and click to insert">
@@ -20,10 +37,86 @@
 <script>
 const $=s=>document.querySelector(s), box=$('textarea'), form=$('form'), result=$('article');
 let version=0;
-function clearResult(){version++;result.hidden=true}
+const voice=$('#voice'), mute=$('#mute'), replay=$('#replay'), note=$('#audioStatus');
+fetch('/version',{cache:'no-store'}).then(r=>r.json()).then(v=>{
+ $('#stale').hidden=v.app==='cohort'&&v.version===3
+}).catch(()=>{$('#stale').hidden=false});
+const player=$('#playback'), detail=$('#detail');
+detail.onchange=()=>{stopAudio();replay.disabled=false;controls();speak()};
+let voiceError='';
+function savedSetting(key){try{return localStorage.getItem(key)}catch{return null}}
+function saveSetting(key,value){try{localStorage.setItem(key,value)}catch{}}
+let muted=savedSetting('cohortMuted')==='true', run=0, objectURL, question='';
+function stopAudio(){
+ run++;player.pause();player.hidden=true;player.removeAttribute('src');player.load();
+ if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null}
+}
+function controls(){
+ mute.textContent=muted?'Unmute':'Mute';
+ mute.setAttribute('aria-pressed',String(muted));
+ replay.hidden=!question||muted||voice.disabled;
+ note.textContent=muted?'Spoken answers off.':voice.disabled?(voiceError||'Waiting for voices?'):detail.checked?'ElevenLabs reads the result, method and interpretation.':'ElevenLabs receives only the patient count.';
+}
+function clearResult(){version++;result.hidden=true;question='';stopAudio();controls()}
+async function post(path,data){
+ const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ if(!response.ok){
+  if(response.status===400||response.status===404)throw new Error('This tab uses an older server. Close the old console and run python main.py again.');
+  if(response.status===403)throw new Error('Use the local address printed in the app console.');
+  const detail=await response.json().catch(()=>({}));
+  throw new Error('ElevenLabs: '+(detail.error||'connection failed')+'.');
+ }
+ return response
+}
+async function speak(){
+ if(!question||muted||voice.disabled)return;
+ const ticket=++run;
+ note.textContent='Preparing audio?';replay.disabled=true;
+ try{
+  if(!objectURL){
+   const audio=await (await post('/speech',{question,voice:voice.value,detail:detail.checked})).blob();
+   if(ticket!==run)return;
+   objectURL=URL.createObjectURL(audio);player.src=objectURL;player.hidden=false;
+  }
+  player.currentTime=0;await player.play();
+  if(ticket===run){note.textContent='Playing answer?';replay.textContent='Replay'}
+ }catch(e){
+  if(ticket===run)note.textContent=e.name==='NotAllowedError'?'Press Play answer to hear the result.':(e.message||'Speech unavailable. Try Play answer again.');
+ }finally{if(ticket===run)replay.disabled=false}
+}
+player.onended=()=>{if(!muted)note.textContent='Answer played.'};
+replay.onclick=speak;
+mute.onclick=()=>{
+ muted=!muted;saveSetting('cohortMuted',String(muted));
+ stopAudio();replay.disabled=false;controls();
+ if(!muted)speak()
+};
+voice.onchange=()=>{
+ saveSetting('cohortVoice',voice.value);
+ stopAudio();replay.disabled=false;controls();speak()
+};
+controls();
+function loadVoices(){
+ voiceError='';$('#retry').hidden=true;
+ voice.replaceChildren(new Option('Loading voices?',''));
+ controls();
+ post('/voices',{}).then(r=>r.json()).then(list=>{
+ voice.replaceChildren();
+ for(const [id,name] of Object.entries(list))voice.add(new Option(name,id));
+ const saved=savedSetting('cohortVoice');
+ if(Object.prototype.hasOwnProperty.call(list,saved))voice.value=saved;
+ voice.disabled=false;controls();speak()
+}).catch(err=>{
+  voiceError=location.protocol==='file:'?'Open the app using python main.py.':err.message;
+  voice.replaceChildren(new Option('Unavailable',''));
+  note.textContent=voiceError;$('#retry').hidden=false;
+ });
+}
+$('#retry').onclick=loadVoices;
+loadVoices();
 box.oninput=clearResult;
 function addButton(parent,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;$(parent).append(b)}
-for(const question of ['How many patients have been prescribed ibuprofen?','How many patients have both diabetes and hypertension?','How many patients with diabetes had HbA1c above 5.7% after their first metformin prescription?']){
+for(const question of ['How many patients have been prescribed ibuprofen?','How many patients have both diabetes and hypertension?','How many patients with type 2 diabetes aged 18 or older at their first metformin prescription subsequently had HbA1c above 5.7%?']){
  addButton('#examples',question,()=>{box.value=question;clearResult();box.focus()})
 }
 box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();form.requestSubmit()}};
@@ -37,10 +130,20 @@ form.onsubmit=async e=>{
  $('#ask').disabled=false;$('#ask').textContent='Count patients →';
  if(id!==version)return;
  result.hidden=false;result.className=data.error?'warn':'';
- $('strong').textContent=data.error?({'suppressed':'Count hidden for privacy','unavailable':'Local service unavailable'}[data.error]||'Please rephrase your question'):data.count.toLocaleString()+' patients';
+ $('strong').textContent=data.error?({'suppressed':'Count hidden for privacy','unavailable':'Local service unavailable'}[data.error]||'Please rephrase your question'):(data.headline||data.count.toLocaleString()+' patients');
+ $('#answer').hidden=!data.answer;
+ $('#answer').textContent=data.answer||'';
+ $('#meaning').hidden=!data.interpretation;
+ $('#meaning').textContent=data.interpretation||'';
+ $('#method').hidden=!data.methods;
+
  $('ul').replaceChildren();
- for(const line of data.criteria||[data.error==='unavailable'?'Reopen the app and try again.':'Use a term from the search below. Try one comparison at a time, such as “HbA1c above 7%”.']){
+ for(const line of data.methods||data.criteria||[data.error==='unavailable'?'Reopen the app and try again.':'Use a term from the search below. Try one comparison at a time, such as “HbA1c above 7%”.']){
  const li=document.createElement('li');li.textContent=line;$('ul').append(li)}
+ if(data.count>=10){
+  if(!data.answer){$('#stale').hidden=false;return}
+  question=box.value;replay.disabled=false;replay.textContent='Play answer';controls();speak()
+ }
 };
 fetch('/catalog.json').then(r=>r.json()).then(c=>{
  const terms=[];
@@ -50,9 +153,9 @@ fetch('/catalog.json').then(r=>r.json()).then(c=>{
  const unit=kind==='lab'?' · '+items[key][1]:'';
  const insert=kind==='drug'?name:name+' ['+key+']';
  terms.push([name+' · '+kind+unit,insert])}}
- $('input').oninput=()=>{$('#terms').replaceChildren();
- for(const [label,insert] of terms.filter(t=>t.join(' ').toLowerCase().includes($('input').value.toLowerCase())).slice(0,60)){
+ $('input[type=search]').oninput=()=>{$('#terms').replaceChildren();
+ for(const [label,insert] of terms.filter(t=>t.join(' ').toLowerCase().includes($('input[type=search]').value.toLowerCase())).slice(0,60)){
  addButton('#terms',label,()=>{box.setRangeText(' '+insert+' ',box.selectionStart,box.selectionEnd,'end');clearResult();box.focus()})}};
- $('input').oninput()
+ $('input[type=search]').oninput()
 });
 </script></html>
