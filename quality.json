@@ -1,0 +1,53 @@
+{
+  "conditions": {
+    "accepted": 35874,
+    "blank_STOP": 22007,
+    "dates_shifted": 35874,
+    "input": 35874,
+    "pseudonymized": 35874,
+    "removed": 0
+  },
+  "medications": {
+    "accepted": 371140,
+    "blank_REASONCODE": 83270,
+    "blank_REASONDESCRIPTION": 83270,
+    "blank_STOP": 11819,
+    "dates_shifted": 371140,
+    "generic_mapped": 371140,
+    "input": 371210,
+    "pseudonymized": 371140,
+    "removed": 70,
+    "removed_stop_before_start": 70,
+    "timestamp_to_day": 371140
+  },
+  "observations": {
+    "accepted": 1464520,
+    "blank_ENCOUNTER": 69531,
+    "blank_UNITS": 51831,
+    "category_tokenized": 108308,
+    "dates_shifted": 1464520,
+    "enzyme_relabelled": 30,
+    "globulin_converted": 12773,
+    "input": 1480409,
+    "numeric_standardized": 1356212,
+    "pseudonymized": 1464520,
+    "removed": 15889,
+    "removed_exact_duplicate": 1249,
+    "removed_missing_surface_area_adjustment": 14640,
+    "timestamp_to_day": 1464520
+  },
+  "patients": {
+    "accepted": 3539,
+    "blank_DEATHDATE": 2000,
+    "blank_DRIVERS": 55,
+    "blank_MAIDEN": 2424,
+    "blank_MARITAL": 292,
+    "blank_PASSPORT": 104,
+    "blank_PREFIX": 60,
+    "blank_SUFFIX": 3477,
+    "blank_ZIP": 1660,
+    "input": 3539,
+    "pseudonymized": 3539,
+    "removed": 0
+  }
+}

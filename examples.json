@@ -1,0 +1,58 @@
+[
+  {
+    "first": {
+      "drug": "metformin",
+      "min_age": 18
+    },
+    "all": [
+      {
+        "diagnosis": "44054006"
+      },
+      {
+        "lab": "4548-4",
+        "op": "gt",
+        "value": 5.7,
+        "unit": "%",
+        "when": "after"
+      }
+    ]
+  },
+  {
+    "all": [
+      {
+        "diagnosis": "59621000"
+      },
+      {
+        "drug": "lisinopril"
+      }
+    ]
+  },
+  {
+    "any": [
+      {
+        "diagnosis": "195967001"
+      },
+      {
+        "diagnosis": "233678006"
+      }
+    ]
+  },
+  {
+    "first": {
+      "drug": "ibuprofen",
+      "min_age": 18
+    },
+    "all": [
+      {
+        "lab": "8480-6",
+        "op": "gt",
+        "value": 130,
+        "unit": "mm[Hg]",
+        "when": "after"
+      }
+    ]
+  },
+  {
+    "observation": "72166-2"
+  }
+]

@@ -1,0 +1,58 @@
+﻿<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cohort | Patient counts</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f6;color:#132f38;font:16px/1.5 system-ui,sans-serif}header{background:white;border-bottom:1px solid #dbe5e3}nav,main{margin:auto;width:min(920px,92%)}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}nav{height:74px}b{font-size:23px;letter-spacing:-1px}b span{background:#066c60;color:white;border-radius:10px;padding:0 8px;margin-right:9px}small,p{color:#526970}small{font-size:14px}main{padding:48px 0}h1{font:normal clamp(32px,5vw,48px)/1.1 Georgia,serif;letter-spacing:-1px;margin:0}p{margin:10px 0 24px}form,article,details{background:white;border:1px solid #d6e2df;border-radius:16px;padding:20px;margin-bottom:24px}form{box-shadow:0 6px 22px #2346390a}textarea,input,button{font:inherit;color:inherit}textarea{resize:vertical;width:100%;min-height:92px;font-size:20px;border:0;padding:6px}textarea:focus{outline:none}form:focus-within{border-color:#04796a;box-shadow:0 0 0 3px #04796a18}button,summary{cursor:pointer}button{border:0;border-radius:9px;background:#066c60;color:white;padding:11px 20px;font-weight:600}button:hover{filter:brightness(.91)}button:disabled{opacity:.6}h2,summary{font-size:17px;font-weight:650}#examples{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:12px;margin-bottom:26px}#examples button,#terms button{background:white;border:1px solid #d6e2df;text-align:left;color:#183d41;font-weight:450;padding:16px}#examples button:before{content:'↗';display:block;color:#087a69;font-size:20px;margin-bottom:8px}article{background:#e1f3eb;border-color:#b6ddcb}article.warn{background:#fff4e0;border-color:#e9d9b5}strong{font-size:27px}ul{padding-left:22px;margin-bottom:0}input{width:100%;padding:12px;border:1px solid #acbeba;border-radius:8px;margin:14px 0}#terms{max-height:240px;overflow:auto}#terms button{display:block;width:100%;padding:9px;border:0;border-bottom:1px solid #edf1ef}footer{font-size:14px;color:#526970}@media(max-width:520px){main{padding:30px 0}.row{flex-wrap:wrap}form button{width:100%}nav small{font-size:12px}}
+</style>
+<header><nav><b><span>+</span>Cohort</b><small>Local workspace · Synthetic data</small></nav></header>
+<main>
+<h1>How many patients…?</h1>
+<p>Ask about diagnoses, prescriptions or test results. Each patient counts once.</p>
+<form><textarea aria-label="Research question" maxlength="600" required placeholder="How many patients with hypertension have been prescribed lisinopril?"></textarea>
+<div class="row"><small>Counts below 10 are hidden.</small><button id="ask">Count patients →</button></div></form>
+<article hidden aria-live="polite"><strong></strong><ul></ul></article>
+<h2>Try a question</h2><div id="examples"></div>
+<details><summary>Find a diagnosis, medication or test</summary>
+<input type="search" aria-label="Search available terms" placeholder="Search terms and click to insert">
+<div id="terms"></div></details>
+<footer>Use “and” or “or” to combine terms. For timing, try “after the first” or “before the first”. Check the interpreted criteria before using a result. This tool supports common question patterns and recorded observations, including whether a categorical test was recorded.</footer>
+</main>
+<script>
+const $=s=>document.querySelector(s), box=$('textarea'), form=$('form'), result=$('article');
+let version=0;
+function clearResult(){version++;result.hidden=true}
+box.oninput=clearResult;
+function addButton(parent,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;$(parent).append(b)}
+for(const question of ['How many patients have been prescribed ibuprofen?','How many patients have both diabetes and hypertension?','How many patients with diabetes had HbA1c above 5.7% after their first metformin prescription?']){
+ addButton('#examples',question,()=>{box.value=question;clearResult();box.focus()})
+}
+box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();form.requestSubmit()}};
+form.onsubmit=async e=>{
+ e.preventDefault();if($('#ask').disabled)return;
+ clearResult();const id=version;
+ $('#ask').disabled=true;$('#ask').textContent='Counting…';
+ let data;
+ try{data=await (await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(box.value)})).json()}
+ catch{data={error:'unavailable'}}
+ $('#ask').disabled=false;$('#ask').textContent='Count patients →';
+ if(id!==version)return;
+ result.hidden=false;result.className=data.error?'warn':'';
+ $('strong').textContent=data.error?({'suppressed':'Count hidden for privacy','unavailable':'Local service unavailable'}[data.error]||'Please rephrase your question'):data.count.toLocaleString()+' patients';
+ $('ul').replaceChildren();
+ for(const line of data.criteria||[data.error==='unavailable'?'Reopen the app and try again.':'Use a term from the search below. Try one comparison at a time, such as “HbA1c above 7%”.']){
+ const li=document.createElement('li');li.textContent=line;$('ul').append(li)}
+};
+fetch('/catalog.json').then(r=>r.json()).then(c=>{
+ const terms=[];
+ for(const [kind,items] of Object.entries(c)){
+ for(const key of kind==='drug'?items:Object.keys(items)){
+ const name=kind==='drug'?key:kind==='lab'?items[key][0]:items[key];
+ const unit=kind==='lab'?' · '+items[key][1]:'';
+ const insert=kind==='drug'?name:name+' ['+key+']';
+ terms.push([name+' · '+kind+unit,insert])}}
+ $('input').oninput=()=>{$('#terms').replaceChildren();
+ for(const [label,insert] of terms.filter(t=>t.join(' ').toLowerCase().includes($('input').value.toLowerCase())).slice(0,60)){
+ addButton('#terms',label,()=>{box.setRangeText(' '+insert+' ',box.selectionStart,box.selectionEnd,'end');clearResult();box.focus()})}};
+ $('input').oninput()
+});
+</script></html>

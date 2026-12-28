@@ -1,0 +1,10 @@
+private/
+coherent-clinical-data-csv/
+__pycache__/
+*.zip
+*.sqlite*
+*.db
+*.key
+.env*
+fixture-*/
+*.bundle
